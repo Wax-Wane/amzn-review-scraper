@@ -1,0 +1,16 @@
+services:
+  amazon-scraper:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: amazon-scraper
+    ports:
+      - "5000:5000"
+    volumes:
+      # Mount the local directory for input and output
+      - ./:/app/data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DATA_DIR=/app/data
+    # Shared memory size for Chrome
+    shm_size: '2gb'

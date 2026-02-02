@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amazon Product Scraper</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="50" cy="50" r="45" stroke="url(#gradient)" stroke-width="6" />
+                    <path d="M30 50L45 65L70 35" stroke="url(#gradient)" stroke-width="6" stroke-linecap="round"
+                        stroke-linejoin="round" />
+                    <defs>
+                        <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#667eea" />
+                            <stop offset="100%" style="stop-color:#764ba2" />
+                        </linearGradient>
+                    </defs>
+                </svg>
+                <h1>Amazon Scraper</h1>
+            </div>
+            <p class="subtitle">Extract product details and reviews to Excel</p>
+        </header>
+
+        <main>
+            <!-- Step 1: Upload Cookies -->
+            <section class="card" id="cookies-section">
+                <div class="card-header">
+                    <span class="step-number">1</span>
+                    <h2>Upload Cookies</h2>
+                </div>
+                <div class="card-body">
+                    <div class="upload-zone" id="cookie-drop-zone">
+                        <input type="file" id="cookie-file" accept=".json" hidden>
+                        <div class="upload-content">
+                            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="17 8 12 3 7 8" />
+                                <line x1="12" y1="3" x2="12" y2="15" />
+                            </svg>
+                            <p class="upload-text">Drop your <strong>cookies.json</strong> here</p>
+                            <p class="upload-subtext">or click to browse</p>
+                        </div>
+                    </div>
+                    <div class="upload-status" id="cookie-status"></div>
+                </div>
+            </section>
+
+            <!-- Step 2: Enter Links -->
+            <section class="card" id="links-section">
+                <div class="card-header">
+                    <span class="step-number">2</span>
+                    <h2>Enter Product Links</h2>
+                </div>
+                <div class="card-body">
+                    <div id="links-container">
+                        <!-- Dynamic rows will be added here -->
+                    </div>
+
+                    <button class="btn btn-secondary" id="add-product-btn" style="margin-top: 1rem; width: 100%;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 5v14M5 12h14" />
+                        </svg>
+                        Add Another Product
+                    </button>
+                </div>
+            </section>
+
+            <!-- Step 3: Run -->
+            <section class="card" id="run-section">
+                <div class="card-header">
+                    <span class="step-number">3</span>
+                    <h2>Run Scraper</h2>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-primary" id="run-btn">
+                        <span class="btn-text">Start Scraping</span>
+                        <span class="btn-loader"></span>
+                    </button>
+
+                    <div class="progress-container" id="progress-container">
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progress-fill"></div>
+                        </div>
+                        <p class="progress-text" id="progress-text">Initializing...</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step 4: Export -->
+            <section class="card" id="export-section">
+                <div class="card-header">
+                    <span class="step-number">4</span>
+                    <h2>Export Results</h2>
+                </div>
+                <div class="card-body">
+                    <div class="result-info" id="result-info">
+                        <svg class="success-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                            <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg>
+                        <p id="result-text">Ready to export!</p>
+                    </div>
+                    <button class="btn btn-success" id="export-btn" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        Export Excel
+                    </button>
+                    <button class="btn btn-secondary" id="reset-btn">
+                        Start New
+                    </button>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>Amazon Product Scraper v2.0</p>
+        </footer>
+    </div>
+
+    <script>
+        // DOM Elements
+        const cookieDropZone = document.getElementById('cookie-drop-zone');
+        const cookieFile = document.getElementById('cookie-file');
+        const cookieStatus = document.getElementById('cookie-status');
+        const linksContainer = document.getElementById('links-container');
+        const addProductBtn = document.getElementById('add-product-btn');
+        const runBtn = document.getElementById('run-btn');
+        const progressContainer = document.getElementById('progress-container');
+        const progressFill = document.getElementById('progress-fill');
+        const progressText = document.getElementById('progress-text');
+        const exportSection = document.getElementById('export-section');
+        const exportBtn = document.getElementById('export-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const resultText = document.getElementById('result-text');
+
+        // State
+        let cookiesUploaded = false;
+        let isRunning = false;
+        let pollingInterval = null;
+
+        // Initialize with one row
+        createProductRow();
+
+        function createProductRow() {
+            const rowId = 'row-' + Date.now();
+            const row = document.createElement('div');
+            row.className = 'product-row';
+            row.id = rowId;
+            row.innerHTML = `
+                <div class="row-header">
+                    <h3>Product Set</h3>
+                    <button class="btn-icon remove-row" title="Remove">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="input-group">
+                    <label>Product Link</label>
+                    <input type="url" class="product-input" placeholder="https://www.amazon.com/dp/B0XXXXXXXX">
+                </div>
+                <div class="input-group">
+                    <label>Review Link</label>
+                    <input type="url" class="review-input" placeholder="https://www.amazon.com/product-reviews/B0XXXXXXXX">
+                </div>
+            `;
+
+            linksContainer.appendChild(row);
+
+            // Add remove handler
+            const removeBtn = row.querySelector('.remove-row');
+            removeBtn.addEventListener('click', () => {
+                if (linksContainer.children.length > 1) {
+                    row.remove();
+                } else {
+                    // Start fresh if removing the last one
+                    row.querySelector('.product-input').value = '';
+                    row.querySelector('.review-input').value = '';
+                }
+            });
+        }
+
+        // Add Product button
+        addProductBtn.addEventListener('click', createProductRow);
+
+        // Cookie upload handlers
+        cookieDropZone.addEventListener('click', () => cookieFile.click());
+
+        cookieDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            cookieDropZone.classList.add('drag-over');
+        });
+
+        cookieDropZone.addEventListener('dragleave', () => {
+            cookieDropZone.classList.remove('drag-over');
+        });
+
+        cookieDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            cookieDropZone.classList.remove('drag-over');
+            const file = e.dataTransfer.files[0];
+            if (file) uploadCookies(file);
+        });
+
+        cookieFile.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) uploadCookies(file);
+        });
+
+        async function uploadCookies(file) {
+            const formData = new FormData();
+            formData.append('cookies', file);
+
+            cookieStatus.innerHTML = '<span class="loading">Uploading...</span>';
+
+            try {
+                const response = await fetch('/upload-cookies', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    cookieStatus.innerHTML = `<span class="success">✓ ${data.message}</span>`;
+                    cookieDropZone.classList.add('uploaded');
+                    cookiesUploaded = true;
+                } else {
+                    cookieStatus.innerHTML = `<span class="error">✗ ${data.error}</span>`;
+                }
+            } catch (error) {
+                cookieStatus.innerHTML = `<span class="error">✗ Upload failed: ${error.message}</span>`;
+            }
+        }
+
+        // Run scraper
+        runBtn.addEventListener('click', async () => {
+            if (isRunning) return;
+
+            if (!cookiesUploaded) {
+                alert('Please upload your cookies.json file first');
+                return;
+            }
+
+            // Collect products
+            const products = [];
+            const rows = document.querySelectorAll('.product-row');
+
+            for (const row of rows) {
+                const productUrl = row.querySelector('.product-input').value.trim();
+                const reviewUrl = row.querySelector('.review-input').value.trim();
+
+                if (productUrl && reviewUrl) {
+                    products.push({
+                        product_link: productUrl,
+                        review_link: reviewUrl
+                    });
+                }
+            }
+
+            if (products.length === 0) {
+                alert('Please enter at least one product and review link pair');
+                return;
+            }
+
+            try {
+                const response = await fetch('/run', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ products: products })
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    isRunning = true;
+                    runBtn.classList.add('loading');
+                    runBtn.disabled = true;
+                    progressContainer.classList.add('visible');
+                    startPolling();
+                } else {
+                    alert(data.error);
+                }
+            } catch (error) {
+                alert('Failed to start scraper: ' + error.message);
+            }
+        });
+
+        function startPolling() {
+            pollingInterval = setInterval(async () => {
+                try {
+                    const response = await fetch('/status');
+                    const data = await response.json();
+
+                    progressFill.style.width = data.progress + '%';
+                    progressText.textContent = data.message;
+
+                    if (data.status === 'complete') {
+                        stopPolling();
+                        showComplete(data.message);
+                    } else if (data.status === 'error') {
+                        stopPolling();
+                        showError(data.message);
+                    }
+                } catch (error) {
+                    console.error('Polling error:', error);
+                }
+            }, 1000);
+        }
+
+        function stopPolling() {
+            if (pollingInterval) {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+            }
+            isRunning = false;
+            runBtn.classList.remove('loading');
+            runBtn.disabled = false;
+        }
+
+        function showComplete(message) {
+            exportSection.classList.add('visible');
+            exportBtn.disabled = false;
+            resultText.textContent = message;
+        }
+
+        function showError(message) {
+            progressText.innerHTML = `<span class="error">${message}</span>`;
+        }
+
+        // Export button
+        exportBtn.addEventListener('click', () => {
+            window.location.href = '/download';
+        });
+
+        // Reset button
+        resetBtn.addEventListener('click', async () => {
+            await fetch('/reset', { method: 'POST' });
+
+            // Reset UI
+            progressContainer.classList.remove('visible');
+            exportSection.classList.remove('visible');
+            exportBtn.disabled = true;
+            progressFill.style.width = '0%';
+            progressText.textContent = 'Initializing...';
+
+            // Reset to 1 empty row
+            linksContainer.innerHTML = '';
+            createProductRow();
+        });
+
+        // Check status on load to restore state
+        async function checkInitialStatus() {
+            try {
+                const response = await fetch('/status');
+                const data = await response.json();
+
+                if (data.status === 'running') {
+                    isRunning = true;
+                    runBtn.classList.add('loading');
+                    runBtn.disabled = true;
+                    progressContainer.classList.add('visible');
+                    progressFill.style.width = data.progress + '%';
+                    progressText.textContent = data.message;
+                    startPolling();
+                } else if (data.status === 'complete') {
+                    progressContainer.classList.add('visible');
+                    progressFill.style.width = '100%';
+                    progressText.textContent = data.message;
+                    showComplete(data.message);
+                }
+            } catch (e) {
+                console.log('Error checking initial status', e);
+            }
+        }
+
+        checkInitialStatus();
+    </script>
+</body>
+
+</html>
