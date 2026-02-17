@@ -16,7 +16,57 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import platform
+
 from chrome_cookies_macos import extract_amazon_cookies_macos, ChromeCookieExtractError
+
+try:
+    from chrome_cookies_windows_wsl import extract_amazon_cookies_windows_wsl, WindowsCookieExtractError
+except Exception:
+    extract_amazon_cookies_windows_wsl = None
+
+    class WindowsCookieExtractError(RuntimeError):
+        pass
+
+
+def _is_wsl() -> bool:
+    if os.environ.get("WSL_INTEROP") or os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    try:
+        with open("/proc/version", "r") as f:
+            v = f.read().lower()
+        return "microsoft" in v or "wsl" in v
+    except Exception:
+        return False
+
+
+def _extract_any_host(body: dict):
+    interactive = bool(body.get("interactive", False))
+    profile = body.get("profile") or None
+    user_data_dir = body.get("user_data_dir") or None
+    limit = body.get("limit") or None
+
+    if platform.system() == "Darwin":
+        return extract_amazon_cookies_macos(
+            profile=profile,
+            user_data_dir=user_data_dir,
+            limit=limit,
+            interactive=interactive,
+        )
+
+    if _is_wsl():
+        # In WSL, this extracts from Windows Chrome (via /mnt/c + powershell.exe).
+        if extract_amazon_cookies_windows_wsl is None:
+            raise WindowsCookieExtractError(
+                "Windows/WSL extractor not available. Ensure host venv has required modules installed (see host_requirements.txt)."
+            )
+        return extract_amazon_cookies_windows_wsl(
+            profile=profile,
+            user_data_dir=user_data_dir,
+            limit=limit,
+        )
+
+    raise RuntimeError("Host cookie extraction supported on macOS or Windows via WSL only.")
 
 
 def _json_response(handler: BaseHTTPRequestHandler, code: int, payload: dict, allow_origin: str):
@@ -49,18 +99,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             body = {}
 
-        interactive = bool(body.get("interactive", False))
-        profile = body.get("profile") or None
-        user_data_dir = body.get("user_data_dir") or None
-        limit = body.get("limit") or None
-
         try:
-            cookies = extract_amazon_cookies_macos(
-                profile=profile,
-                user_data_dir=user_data_dir,
-                limit=limit,
-                interactive=interactive,
-            )
+            cookies = _extract_any_host(body)
             out_path = os.path.abspath(self.server.out_path)
             os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
             with open(out_path, "w") as f:
@@ -73,6 +113,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.allow_origin,
             )
         except ChromeCookieExtractError as e:
+            _json_response(self, 400, {"success": False, "error": str(e)}, self.server.allow_origin)
+        except WindowsCookieExtractError as e:
             _json_response(self, 400, {"success": False, "error": str(e)}, self.server.allow_origin)
         except Exception as e:
             _json_response(self, 500, {"success": False, "error": str(e)}, self.server.allow_origin)
@@ -101,4 +143,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
