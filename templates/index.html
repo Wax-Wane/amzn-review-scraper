@@ -50,6 +50,11 @@
                             <p class="upload-subtext">or click to browse</p>
                         </div>
                     </div>
+                    <div style="margin-top: 0.75rem;">
+                        <button class="btn btn-secondary" id="extract-cookies-btn" type="button" style="width: 100%;">
+                            Use Current Chrome Session (macOS)
+                        </button>
+                    </div>
                     <div class="upload-status" id="cookie-status"></div>
                 </div>
             </section>
@@ -92,6 +97,11 @@
                         </div>
                         <p class="progress-text" id="progress-text">Initializing...</p>
                     </div>
+
+                    <label class="option-row">
+                        <input type="checkbox" id="auto-download" checked>
+                        Auto-download Excel when complete
+                    </label>
                 </div>
             </section>
 
@@ -135,6 +145,7 @@
         const cookieDropZone = document.getElementById('cookie-drop-zone');
         const cookieFile = document.getElementById('cookie-file');
         const cookieStatus = document.getElementById('cookie-status');
+        const extractCookiesBtn = document.getElementById('extract-cookies-btn');
         const linksContainer = document.getElementById('links-container');
         const addProductBtn = document.getElementById('add-product-btn');
         const runBtn = document.getElementById('run-btn');
@@ -145,6 +156,7 @@
         const exportBtn = document.getElementById('export-btn');
         const resetBtn = document.getElementById('reset-btn');
         const resultText = document.getElementById('result-text');
+        const autoDownload = document.getElementById('auto-download');
 
         // State
         let cookiesUploaded = false;
@@ -245,6 +257,44 @@
             }
         }
 
+        // Cookie extraction (macOS-only)
+        extractCookiesBtn.addEventListener('click', async () => {
+            cookieStatus.innerHTML = '<span class="loading">Extracting from Chrome...</span>';
+            extractCookiesBtn.disabled = true;
+            try {
+                // 1) Try same-origin first (works when running the Flask app directly on macOS).
+                // 2) If that reports "macOS-only" (common when the UI is served from Docker/Linux),
+                //    try the host helper service on port 5123.
+                const trySameOrigin = await fetch('/extract-cookies', { method: 'POST' });
+                const sameOriginData = await trySameOrigin.json().catch(() => ({}));
+
+                let data = sameOriginData;
+                if (!data.success && (data.error || '').includes('macOS-only')) {
+                    const hostResp = await fetch('http://localhost:5123/extract-cookies', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ interactive: false })
+                    });
+                    data = await hostResp.json();
+                }
+
+                if (data.success) {
+                    cookieStatus.innerHTML = `<span class="success">✓ ${data.message}</span>`;
+                    cookieDropZone.classList.add('uploaded');
+                    cookiesUploaded = true;
+                } else {
+                    const extra = (data.error || '').includes('Failed to fetch')
+                        ? ' Start the host helper: python3 host_cookie_service.py'
+                        : '';
+                    cookieStatus.innerHTML = `<span class="error">✗ ${data.error || 'Extraction failed'}${extra}</span>`;
+                }
+            } catch (error) {
+                cookieStatus.innerHTML = `<span class="error">✗ Extraction failed: ${error.message}. Start the host helper: python3 host_cookie_service.py</span>`;
+            } finally {
+                extractCookiesBtn.disabled = false;
+            }
+        });
+
         // Run scraper
         runBtn.addEventListener('click', async () => {
             if (isRunning) return;
@@ -308,7 +358,7 @@
 
                     if (data.status === 'complete') {
                         stopPolling();
-                        showComplete(data.message);
+                        showComplete(data.message, true);
                     } else if (data.status === 'error') {
                         stopPolling();
                         showError(data.message);
@@ -329,20 +379,54 @@
             runBtn.disabled = false;
         }
 
-        function showComplete(message) {
+        function showComplete(message, allowAutoDownload) {
             exportSection.classList.add('visible');
             exportBtn.disabled = false;
             resultText.textContent = message;
+
+            if (allowAutoDownload && autoDownload.checked) {
+                downloadExcel();
+            }
         }
 
         function showError(message) {
             progressText.innerHTML = `<span class="error">${message}</span>`;
         }
 
+        function downloadExcel() {
+            exportBtn.disabled = true;
+            exportBtn.classList.add('loading');
+
+            fetch('/download')
+                .then(async (res) => {
+                    if (!res.ok) {
+                        const t = await res.text().catch(() => '');
+                        throw new Error(t || `Download failed (${res.status})`);
+                    }
+                    return res.blob();
+                })
+                .then((blob) => {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'amazon_products.xlsx';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                })
+                .catch((err) => {
+                    // Re-enable manual export.
+                    alert(err.message || 'Failed to download the Excel file');
+                    exportBtn.disabled = false;
+                })
+                .finally(() => {
+                    exportBtn.classList.remove('loading');
+                });
+        }
+
         // Export button
-        exportBtn.addEventListener('click', () => {
-            window.location.href = '/download';
-        });
+        exportBtn.addEventListener('click', downloadExcel);
 
         // Reset button
         resetBtn.addEventListener('click', async () => {
@@ -378,11 +462,23 @@
                     progressContainer.classList.add('visible');
                     progressFill.style.width = '100%';
                     progressText.textContent = data.message;
-                    showComplete(data.message);
+                    // Don't auto-download on refresh.
+                    showComplete(data.message, false);
                 }
             } catch (e) {
                 console.log('Error checking initial status', e);
             }
+        }
+
+        // Persist auto-download setting
+        try {
+            const saved = localStorage.getItem('autoDownloadExcel');
+            if (saved !== null) autoDownload.checked = saved === 'true';
+            autoDownload.addEventListener('change', () => {
+                localStorage.setItem('autoDownloadExcel', autoDownload.checked ? 'true' : 'false');
+            });
+        } catch (e) {
+            // ignore
         }
 
         checkInitialStatus();

@@ -335,6 +335,22 @@ header {
     text-align: center;
 }
 
+/* Options row (run section) */
+.option-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    user-select: none;
+}
+
+.option-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+}
+
 /* Export section */
 #export-section {
     display: none;

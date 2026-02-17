@@ -41,6 +41,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy all application files
 COPY scraper.py .
 COPY app.py .
+COPY chrome_cookies_macos.py .
 COPY templates/ templates/
 COPY static/ static/
 

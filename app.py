@@ -8,6 +8,7 @@ import os
 import json
 import threading
 import time
+import sys
 from flask import Flask, render_template, request, jsonify, send_file
 from werkzeug.utils import secure_filename
 
@@ -15,6 +16,15 @@ from werkzeug.utils import secure_filename
 from scraper import (
     setup_driver, load_cookies, scrape_product, save_to_excel
 )
+
+try:
+    # Optional: only needed for macOS "extract from current Chrome session" feature.
+    from chrome_cookies_macos import extract_amazon_cookies_macos, ChromeCookieExtractError
+except Exception:
+    extract_amazon_cookies_macos = None
+
+    class ChromeCookieExtractError(RuntimeError):
+        pass
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
@@ -66,6 +76,38 @@ def upload_cookies():
         })
     except json.JSONDecodeError:
         return jsonify({'success': False, 'error': 'Invalid JSON file'}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/extract-cookies', methods=['POST'])
+def extract_cookies():
+    """
+    macOS-only: extract Amazon cookies from the current Chrome session/profile and save them as cookies.json.
+    This avoids requiring users to manually export cookies.
+    """
+    if sys.platform != "darwin":
+        return jsonify({'success': False, 'error': 'Cookie extraction is macOS-only (darwin).'}), 400
+    if extract_amazon_cookies_macos is None:
+        return jsonify({'success': False, 'error': 'Cookie extraction module not available in this runtime.'}), 500
+
+    try:
+        body = request.get_json(silent=True) or {}
+        interactive = bool(body.get("interactive", False))
+
+        # auto mode: sqlite+decrypt if possible, otherwise Selenium fallback.
+        cookies = extract_amazon_cookies_macos(interactive=interactive)
+        os.makedirs(DATA_DIR, exist_ok=True)
+        cookies_path = os.path.join(DATA_DIR, 'cookies.json')
+        with open(cookies_path, 'w') as f:
+            json.dump(cookies, f, indent=2)
+
+        return jsonify({
+            'success': True,
+            'message': f'Extracted {len(cookies)} cookies from Chrome',
+        })
+    except ChromeCookieExtractError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
