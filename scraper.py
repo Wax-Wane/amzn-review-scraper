@@ -61,20 +61,25 @@ def load_cookies(driver, cookies_file):
         
         # Add each cookie
         cookies_added = 0
+        first_amazon_domain = None
         for cookie in cookies:
             try:
-                # Get and normalize domain
+                # Get domain
                 domain = cookie.get('domain', '.amazon.com')
                 
-                # Normalize domain: convert www.amazon.com and .www.amazon.com to .amazon.com
-                if domain == 'www.amazon.com':
-                    domain = '.amazon.com'
-                elif domain == '.www.amazon.com':
-                    domain = '.amazon.com'
-                
-                # Skip cookies for completely different domains  
-                if 'amazon.com' not in domain:
+                # Skip cookies for completely different domains (accept any Amazon domain)
+                if 'amazon.' not in domain:
                     continue
+                
+                # Track the first valid Amazon domain for initial navigation
+                if first_amazon_domain is None:
+                    first_amazon_domain = domain
+                
+                # Normalize domain: convert www.amazon.* and .www.amazon.* to .amazon.*
+                if domain.startswith('www.amazon.'):
+                    domain = '.' + domain[4:]  # Remove 'www.' prefix and add leading dot
+                elif domain.startswith('.www.amazon.'):
+                    domain = domain[5:]  # Remove '.www.' prefix
                 
                 # Selenium requires name and value at minimum
                 cookie_dict = {
@@ -647,8 +652,26 @@ def main():
     driver = setup_driver()
     
     # Must navigate to Amazon first before loading cookies (domain requirement)
-    print("Navigating to Amazon.com first...")
-    driver.get("https://www.amazon.com")
+    # Detect domain from cookies file if available
+    initial_domain = "amazon.com"
+    try:
+        with open(COOKIES_FILE, 'r') as f:
+            cookies_data = json.load(f)
+            for cookie in cookies_data:
+                domain = cookie.get('domain', '')
+                if 'amazon.' in domain:
+                    # Clean up domain (remove leading www. or .www.)
+                    if domain.startswith('.'):
+                        domain = domain[1:]
+                    if domain.startswith('www.'):
+                        domain = domain[4:]
+                    initial_domain = domain
+                    break
+    except Exception:
+        pass
+    
+    print(f"Navigating to https://www.{initial_domain} first...")
+    driver.get(f"https://www.{initial_domain}")
     time.sleep(2)
     
     # Load cookies if available

@@ -129,7 +129,7 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=5123)
     ap.add_argument("--out", dest="out_path", default="./cookies.json")
-    ap.add_argument("--allow-origin", default="http://localhost:5000")
+    ap.add_argument("--allow-origin", default="http://localhost:8080")
     args = ap.parse_args()
 
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)

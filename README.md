@@ -10,7 +10,7 @@ It supports two cookie paths:
 
 ## Ports
 
-- Web UI (Flask): `http://localhost:5000`
+- Web UI (Flask): `http://localhost:8080`
 - Host cookie service (host-only helper): `http://localhost:5123`
 
 ## Quick Start (Recommended)
@@ -20,7 +20,12 @@ Run the host cookie helper + Docker UI together:
 ./scripts/run_all.sh
 ```
 
-Then open `http://localhost:5000` and click **Use Current Chrome Session (macOS/WSL)**.
+This will:
+1. **Extract cookies from Chrome** (before starting Docker) if Chrome is not running
+2. Start the host cookie service for runtime extraction
+3. Start the Flask web UI in Docker
+
+Then open `http://localhost:8080`. Cookies will be pre-loaded if extraction succeeded.
 
 ## Prerequisites
 
@@ -61,19 +66,36 @@ This creates `./.venv` and installs `host_requirements.txt` (currently `selenium
 ```
 
 What this does:
-- Starts the host cookie service on `127.0.0.1:5123` and writes cookies to `./cookies.json`.
-- Starts `docker compose up --build` (Flask UI on `localhost:5000`).
+1. **Pre-Docker Cookie Extraction**: Attempts to extract cookies from Chrome before starting services
+   - Skips if Chrome is running (file lock prevents access)
+   - Uses existing `cookies.json` if fresh (within 60 minutes)
+   - Shows warnings if no cookies available
+2. Starts the host cookie service on `127.0.0.1:5123` for runtime extraction
+3. Starts `docker compose up --build` (Flask UI on `localhost:6000`)
 
 In the UI:
-- Click **Use Current Chrome Session (macOS/WSL)** to populate `cookies.json` automatically.
-- Click **Start Scraping**.
-- When scraping completes, the UI can auto-download `amazon_products.xlsx` (toggle in the UI).
+- If cookies were pre-extracted, the scraper will use them automatically
+- Click **Use Current Chrome Session (macOS/WSL)** to extract fresh cookies (if Chrome is closed)
+- Click **Start Scraping**
+- When scraping completes, the UI can auto-download `amazon_products.xlsx` (toggle in the UI)
 
-### Option B: Run Docker only (manual cookie upload)
+**Environment Variables:**
+- `COOKIE_MAX_AGE` (default: 60) - Maximum age in minutes for existing cookies.json before refresh is attempted
+
+### Option B: Extract cookies manually first, then run
+```sh
+# Extract cookies before starting (gives you control over when to close Chrome)
+./scripts/extract_cookies.sh
+
+# Then run everything
+./scripts/run_all.sh
+```
+
+### Option C: Run Docker only (manual cookie upload)
 ```sh
 docker compose up --build
 ```
-Open `http://localhost:5000`, upload your `cookies.json`, and run the scraper.
+Open `http://localhost:8080`, upload your `cookies.json`, and run the scraper.
 
 ## Output
 
@@ -114,6 +136,21 @@ source .venv/bin/activate
 python3 host_cookie_service.py
 ```
 
+### Windows/WSL: Chrome file lock errors
+Chrome on Windows locks its cookie database while running. The scraper now handles this by:
+1. Attempting pre-Docker extraction (best chance if Chrome is closed)
+2. Using existing `cookies.json` if fresh (within 60 minutes)
+3. Providing clear warnings if extraction fails
+
+**To extract fresh cookies:**
+1. Close Chrome on Windows completely
+2. Run `./scripts/extract_cookies.sh` (standalone) or `./scripts/run_all.sh`
+3. Chrome will remain closed until extraction completes
+
+**Alternative**: Use a browser extension to export cookies manually:
+- EditThisCookie (Chrome Web Store) → Export as JSON → Save to `./cookies.json`
+- Cookie-Editor → Export → Netscape/JSON → Save to `./cookies.json`
+
 ### Windows/WSL: `powershell.exe` not found
 Ensure you are running the host helper inside WSL and that WSL can execute Windows binaries.
 Try:
@@ -128,7 +165,7 @@ Log into Amazon in Chrome first, then retry extraction.
 
 ### Host helper env vars (used by `scripts/run_all.sh`)
 - `HOST_COOKIE_PORT` (default `5123`)
-- `HOST_COOKIE_ALLOW_ORIGIN` (default `http://localhost:5000`)
+- `HOST_COOKIE_ALLOW_ORIGIN` (default `http://localhost:8080`)
 
 ### Chrome profile selection (advanced)
 The host extraction endpoints accept optional JSON fields:

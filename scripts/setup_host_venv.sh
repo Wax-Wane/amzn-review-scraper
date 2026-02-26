@@ -18,8 +18,8 @@ fi
 # shellcheck disable=SC1091
 source "${VENV_DIR}/bin/activate"
 
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -r host_requirements.txt
+python3 -m pip install --upgrade pip setuptools wheel
+python3 -m pip install -r host_requirements.txt
 
 echo "Host venv ready at ${VENV_DIR}"
 

@@ -50,9 +50,12 @@
                             <p class="upload-subtext">or click to browse</p>
                         </div>
                     </div>
-                    <div style="margin-top: 0.75rem;">
+                    <div style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
                         <button class="btn btn-secondary" id="extract-cookies-btn" type="button" style="width: 100%;">
                             Use Current Chrome Session (macOS/WSL)
+                        </button>
+                        <button class="btn btn-secondary" id="extract-local-db-btn" type="button" style="width: 100%;">
+                            Use Copied Cookies File
                         </button>
                     </div>
                     <div class="upload-status" id="cookie-status"></div>
@@ -66,6 +69,27 @@
                     <h2>Enter Product Links</h2>
                 </div>
                 <div class="card-body">
+                    <!-- CSV Upload Option -->
+                    <div class="csv-upload-section" style="margin-bottom: 1.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border);">
+                        <label style="display: block; margin-bottom: 0.5rem; font-weight: 500; color: var(--text-secondary);">
+                            Upload CSV (Optional)
+                        </label>
+                        <div class="upload-zone" id="csv-drop-zone" style="padding: 1rem;">
+                            <input type="file" id="csv-file" accept=".csv" style="display: none;">
+                            <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="16" y1="13" x2="8" y2="13" />
+                                <line x1="16" y1="17" x2="8" y2="17" />
+                            </svg>
+                            <p class="upload-text">Drop your <strong>link.csv</strong> here</p>
+                            <p class="upload-hint">CSV format: product_link, review_link</p>
+                        </div>
+                        <div class="upload-status" id="csv-status"></div>
+                    </div>
+
+                    <p style="margin-bottom: 1rem; color: var(--text-secondary); font-size: 0.875rem;">Or enter links manually:</p>
+
                     <div id="links-container">
                         <!-- Dynamic rows will be added here -->
                     </div>
@@ -146,6 +170,10 @@
         const cookieFile = document.getElementById('cookie-file');
         const cookieStatus = document.getElementById('cookie-status');
         const extractCookiesBtn = document.getElementById('extract-cookies-btn');
+        const extractLocalDbBtn = document.getElementById('extract-local-db-btn');
+        const csvDropZone = document.getElementById('csv-drop-zone');
+        const csvFile = document.getElementById('csv-file');
+        const csvStatus = document.getElementById('csv-status');
         const linksContainer = document.getElementById('links-container');
         const addProductBtn = document.getElementById('add-product-btn');
         const runBtn = document.getElementById('run-btn');
@@ -208,6 +236,91 @@
         // Add Product button
         addProductBtn.addEventListener('click', createProductRow);
 
+        // CSV upload handlers
+        csvDropZone.addEventListener('click', () => csvFile.click());
+
+        csvDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            csvDropZone.classList.add('drag-over');
+        });
+
+        csvDropZone.addEventListener('dragleave', () => {
+            csvDropZone.classList.remove('drag-over');
+        });
+
+        csvDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            csvDropZone.classList.remove('drag-over');
+            const file = e.dataTransfer.files[0];
+            if (file) parseCSV(file);
+        });
+
+        csvFile.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) parseCSV(file);
+        });
+
+        function parseCSV(file) {
+            if (!file.name.endsWith('.csv')) {
+                csvStatus.innerHTML = '<span class="error">✗ Please upload a CSV file</span>';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const text = e.target.result;
+                    const lines = text.split('\n').filter(line => line.trim());
+                    
+                    if (lines.length < 2) {
+                        csvStatus.innerHTML = '<span class="error">✗ CSV must have at least a header row and one data row</span>';
+                        return;
+                    }
+
+                    // Parse header
+                    const headers = lines[0].split(',').map(h => h.trim());
+                    const productIdx = headers.findIndex(h => h.toLowerCase().includes('product'));
+                    const reviewIdx = headers.findIndex(h => h.toLowerCase().includes('review'));
+
+                    if (productIdx === -1 || reviewIdx === -1) {
+                        csvStatus.innerHTML = '<span class="error">✗ CSV must have columns named "product_link" and "review_link"</span>';
+                        return;
+                    }
+
+                    // Clear existing rows
+                    linksContainer.innerHTML = '';
+
+                    // Parse data rows
+                    let addedCount = 0;
+                    for (let i = 1; i < lines.length; i++) {
+                        const cols = lines[i].split(',').map(c => c.trim());
+                        if (cols.length > Math.max(productIdx, reviewIdx)) {
+                            const productLink = cols[productIdx];
+                            const reviewLink = cols[reviewIdx];
+                            
+                            if (productLink && reviewLink) {
+                                createProductRow();
+                                const lastRow = linksContainer.lastElementChild;
+                                lastRow.querySelector('.product-input').value = productLink;
+                                lastRow.querySelector('.review-input').value = reviewLink;
+                                addedCount++;
+                            }
+                        }
+                    }
+
+                    if (addedCount > 0) {
+                        csvStatus.innerHTML = `<span class="success">✓ Loaded ${addedCount} product(s) from CSV</span>`;
+                        csvDropZone.classList.add('uploaded');
+                    } else {
+                        csvStatus.innerHTML = '<span class="error">✗ No valid product/review links found in CSV</span>';
+                    }
+                } catch (error) {
+                    csvStatus.innerHTML = `<span class="error">✗ Failed to parse CSV: ${error.message}</span>`;
+                }
+            };
+            reader.readAsText(file);
+        }
+
         // Cookie upload handlers
         cookieDropZone.addEventListener('click', () => cookieFile.click());
 
@@ -262,14 +375,22 @@
             cookieStatus.innerHTML = '<span class="loading">Extracting from Chrome...</span>';
             extractCookiesBtn.disabled = true;
             try {
-                // 1) Try same-origin first (works when running the Flask app directly on macOS).
-                // 2) If that reports "macOS-only" (common when the UI is served from Docker/Linux),
+                // 1) Try same-origin first (works when running the Flask app directly on macOS/WSL).
+                // 2) If that reports platform errors (common when the UI is served from Docker/Linux),
                 //    try the host helper service on port 5123.
                 const trySameOrigin = await fetch('/extract-cookies', { method: 'POST' });
                 const sameOriginData = await trySameOrigin.json().catch(() => ({}));
 
                 let data = sameOriginData;
-                if (!data.success && (data.error || '').includes('macOS-only')) {
+                const errorMsg = (data.error || '').toLowerCase();
+                const needsHostHelper = !data.success && (
+                    errorMsg.includes('macos-only') ||
+                    errorMsg.includes('not supported') ||
+                    errorMsg.includes('extractor not available') ||
+                    errorMsg.includes('module not available')
+                );
+                
+                if (needsHostHelper) {
                     const hostResp = await fetch('http://localhost:5123/extract-cookies', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -292,6 +413,38 @@
                 cookieStatus.innerHTML = `<span class="error">✗ Extraction failed: ${error.message}. Start the host helper: python3 host_cookie_service.py</span>`;
             } finally {
                 extractCookiesBtn.disabled = false;
+            }
+        });
+
+        // Cookie extraction from local DB file
+        extractLocalDbBtn.addEventListener('click', async () => {
+            cookieStatus.innerHTML = '<span class="loading">Reading cookies from local file...</span>';
+            extractLocalDbBtn.disabled = true;
+            try {
+                const response = await fetch('/extract-from-local-db', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    cookieStatus.innerHTML = `<span class="success">✓ ${data.message}</span>`;
+                    cookieDropZone.classList.add('uploaded');
+                    cookiesUploaded = true;
+                } else {
+                    let errorExtra = '';
+                    if (data.error && data.error.includes('not found')) {
+                        errorExtra = '<br><br><strong>To fix:</strong><br>1. On Windows: Copy <code>%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Network\\Cookies</code><br>2. Paste it into this project folder<br>3. Try again';
+                    } else if (data.error && data.error.includes('v20')) {
+                        errorExtra = '<br><br><strong>Chrome v20 Encryption Detected</strong><br>Your Chrome version uses AppBound encryption which requires SYSTEM-level access.<br><br><strong>Solutions:</strong><br>1. <strong>Recommended:</strong> On Windows, run <code>run_vss_as_system.bat</code> as Admin<br>&nbsp;&nbsp;&nbsp;(combines your VSS script with SYSTEM-level decryption)<br>2. Use <code>extract_cookies_vss_with_decrypt.ps1</code> with PsExec: <code>psexec -s powershell -File extract_cookies_vss_with_decrypt.ps1</code><br>3. Use <a href="https://chrome.google.com/webstore/detail/editthiscookie/fngmhnnpilhplaeedifhccceomclgfbg" target="_blank">EditThisCookie</a> extension to export cookies.json manually<br>4. Upload cookies.json using the drop zone above';
+                    }
+                    cookieStatus.innerHTML = `<span class="error">✗ ${data.error}${errorExtra}</span>`;
+                }
+            } catch (error) {
+                cookieStatus.innerHTML = `<span class="error">✗ Failed to read local cookies: ${error.message}</span>`;
+            } finally {
+                extractLocalDbBtn.disabled = false;
             }
         });
 
@@ -464,6 +617,12 @@
                     progressText.textContent = data.message;
                     // Don't auto-download on refresh.
                     showComplete(data.message, false);
+                } else if (data.has_result_file) {
+                    // File exists from previous run (server may have restarted)
+                    progressContainer.classList.add('visible');
+                    progressFill.style.width = '100%';
+                    progressText.textContent = 'Previous scrape result available';
+                    showComplete('Previous scrape result available', false);
                 }
             } catch (e) {
                 console.log('Error checking initial status', e);

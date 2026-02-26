@@ -49,7 +49,7 @@ COPY static/ static/
 RUN mkdir -p /app/data/output
 
 # Expose Flask port
-EXPOSE 5000
+EXPOSE 8080
 
 # Run Flask web server
 CMD ["python", "app.py"]
