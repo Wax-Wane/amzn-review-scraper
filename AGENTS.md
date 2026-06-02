@@ -289,7 +289,7 @@ This project does not have automated unit tests. Testing is done manually:
 
 ### Docker on Cloud VMs
 
-The default dev path is **Docker Compose** (Flask + Chrome in-container). Cloud VMs may not ship with Docker preinstalled. If `docker` is missing, install Docker Engine and use `fuse-overlayfs` as the storage driver (nested container / Firecracker environments). Start `dockerd` manually if systemd does not start it (`sudo dockerd` in the background). If you see `permission denied` on `/var/run/docker.sock`, use `sudo chmod 666 /var/run/docker.sock` or add your user to the `docker` group.
+The default dev path is **Docker Compose** (Flask + Chrome in-container). Cloud VMs may not ship with Docker preinstalled. If `docker` is missing, install Docker Engine and use `fuse-overlayfs` as the storage driver (nested container / Firecracker environments). Start `dockerd` manually if systemd does not start it (`sudo dockerd` in the background). If you see `permission denied` on `/var/run/docker.sock`, add your user to the `docker` group (`sudo usermod -aG docker $USER`, then start a new shell). Avoid `sudo chmod 666 /var/run/docker.sock`: it grants every user and process on the host full control of the Docker daemon, which is equivalent to unrestricted root access. Only consider it as a last resort on a throwaway single-user VM, never in shared or longer-lived environments.
 
 After the image exists, start the app:
 
