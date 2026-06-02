@@ -284,3 +284,41 @@ This project does not have automated unit tests. Testing is done manually:
 - `selenium` and `cryptography` packages
 - macOS: Keychain access for Chrome Safe Storage
 - WSL: `powershell.exe` accessible for DPAPI operations
+
+## Cursor Cloud specific instructions
+
+### Docker on Cloud VMs
+
+The default dev path is **Docker Compose** (Flask + Chrome in-container). Cloud VMs may not ship with Docker preinstalled. If `docker` is missing, install Docker Engine and use `fuse-overlayfs` as the storage driver (nested container / Firecracker environments). Start `dockerd` manually if systemd does not start it (`sudo dockerd` in the background). If you see `permission denied` on `/var/run/docker.sock`, use `sudo chmod 666 /var/run/docker.sock` or add your user to the `docker` group.
+
+After the image exists, start the app:
+
+```bash
+cd /agent/repos/amzn-review-scraper   # or your clone path
+docker compose up --build             # first time or after Dockerfile/requirements changes
+```
+
+Web UI: `http://localhost:8080`. Project root is bind-mounted to `/app/data` (`DATA_DIR`); outputs land in `./output/`.
+
+### Host cookie service (optional)
+
+Cookie extraction from Chrome is **not supported on Linux**. On Cloud VMs, use **Upload cookies** in the UI or place `cookies.json` in the repo root before scraping. The host helper (`host_cookie_service.py` on port 5123) is only needed for macOS/WSL “Use Current Chrome Session” flows; `./scripts/setup_host_venv.sh` prepares `./.venv` for that helper.
+
+### Scraping without cookies
+
+Public product pages can still be scraped without `cookies.json`; review counts may be lower or show “No reviews found” if Amazon blocks unauthenticated access. For full review extraction, upload a valid `cookies.json` from a logged-in Amazon session.
+
+### Quick API smoke test
+
+```bash
+curl -s http://localhost:8080/status
+curl -s -X POST http://localhost:8080/reset
+curl -s -X POST http://localhost:8080/run -H 'Content-Type: application/json' \
+  -d '{"products":[{"product_link":"https://www.amazon.com/dp/B0F4XHWN2R","review_link":"https://www.amazon.com/product-reviews/B0F4XHWN2R"}]}'
+```
+
+Poll `/status` until `complete`, then `GET /download` or read `./output/amazon_products.xlsx`.
+
+### Lint / tests
+
+There is no automated test suite or linter config in this repo. Validate setup by loading the UI and completing a short scrape job as above.
