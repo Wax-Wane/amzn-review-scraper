@@ -284,3 +284,39 @@ This project does not have automated unit tests. Testing is done manually:
 - `selenium` and `cryptography` packages
 - macOS: Keychain access for Chrome Safe Storage
 - WSL: `powershell.exe` accessible for DPAPI operations
+
+## Cursor Cloud specific instructions
+
+### Linux Cloud Agent VM
+
+On Linux, use **Docker** as the primary runtime. Skip the host cookie service (`host_cookie_service.py` on port 5123); it only works on macOS or WSL. Upload `cookies.json` via the web UI or `POST /upload-cookies` instead.
+
+### Prerequisites (one-time on the VM)
+
+- **Docker daemon** must be running before `docker compose`. If `docker info` fails, start it in a tmux session: `sudo dockerd`.
+- **`python3-venv`** is required for `./scripts/setup_host_venv.sh` on Debian/Ubuntu (`sudo apt install python3.12-venv`).
+- If `.venv/bin/python3` points at a macOS path (broken symlink), remove and recreate: `rm -rf .venv && ./scripts/setup_host_venv.sh`.
+
+### Start the app
+
+```bash
+cd /agent/repos/amzn-review-scraper
+sudo docker compose up --build
+```
+
+Open http://localhost:8080. The repo directory is mounted at `/app/data` inside the container; Excel output appears in `./output/`.
+
+### Lint / test
+
+This project has **no automated lint or unit tests**. Manual verification:
+
+| Check | Command |
+|-------|---------|
+| UI loads | `curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/` → `200` |
+| Status API | `curl -s http://localhost:8080/status` |
+| Cookie upload | `curl -X POST http://localhost:8080/upload-cookies -F 'cookies=@cookies.json'` |
+| E2E scrape | Upload valid Amazon `cookies.json`, enter product/review URLs in UI, click **Start Scraping**, then `GET /download` |
+
+### Docker permission note
+
+The `ubuntu` user may need `sudo` for Docker commands if not in the `docker` group. Use `sudo docker compose …` when plain `docker` cannot reach `/var/run/docker.sock`.
