@@ -1,0 +1,8 @@
+# Local virtual environment
+.venv/
+
+# Runtime / sensitive data
+cookies.json
+
+# Scraper output
+output/
